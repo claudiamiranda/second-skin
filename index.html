@@ -36,7 +36,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;max-width:1
 label.sl{display:grid;gap:6px;font-size:14px;font-weight:500}
 input[type=range]{width:100%;accent-color:#b48cff;height:28px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
-.btn{font:600 15px "Inter Tight",sans-serif;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center}
+.btn{font:600 15px "Inter Tight",sans-serif;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
 .btn.ghost{background:transparent;color:var(--ink)}
 #empty .btn{background:#ece8f2;color:#0f0d13;border:0}#empty .btn.ghost{background:transparent;color:#ece8f2;border:1px solid #4a4255}
 #empty .btns{justify-content:center}
@@ -46,7 +46,13 @@ button:focus-visible,.btn:focus-within,input:focus-visible{outline:2px solid #b4
 #shots{max-width:1240px;margin:0 auto}
 #shots h2{font:600 22px/1.2 Syne,sans-serif;margin:0 0 4px}
 .strip{display:flex;gap:12px;overflow-x:auto;padding:12px 0;scroll-snap-type:x mandatory}
-.strip img{height:180px;border-radius:12px;scroll-snap-align:start;flex:none}
+.strip img,.strip video{height:180px;border-radius:12px;display:block;background:#0a090d}
+.strip>*{scroll-snap-align:start;flex:none}
+.clip{display:grid;gap:8px;justify-items:start}
+.btn.rec[aria-pressed=true]{background:#e5484d;border-color:#e5484d;color:#fff}
+#recbadge{position:absolute;top:12px;left:12px;font:600 14px "Inter Tight",sans-serif;color:#fff;background:#e5484dd9;padding:6px 10px;border-radius:999px;font-variant-numeric:tabular-nums}
+#recbadge[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){#recbadge{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.6}}}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.mirror{aspect-ratio:3/4}}
 </style>
@@ -66,6 +72,7 @@ button:focus-visible,.btn:focus-within,input:focus-visible{outline:2px solid #b4
         <label class="btn ghost">Upload a photo<input type="file" accept="image/*" class="file" hidden></label>
       </div>
     </div>
+    <div id="recbadge" hidden></div>
     <div id="status">Loading the face model…</div>
   </div>
   <aside class="panel">
@@ -77,13 +84,14 @@ button:focus-visible,.btn:focus-within,input:focus-visible{outline:2px solid #b4
       <button class="btn cam">Live camera</button>
       <label class="btn ghost">Upload photo<input type="file" accept="image/*" class="file" hidden></label>
       <button class="btn ghost" id="snap" disabled>Snapshot</button>
+      <button class="btn ghost rec" id="rec" aria-pressed="false" disabled>Record</button>
     </div>
     <p class="note">Everything runs on this device. No image leaves your browser.</p>
   </aside>
 </main>
 <section class="band" id="shots" hidden>
-  <h2>Snapshots</h2>
-  <p class="note">Long-press or right-click an image to save it.</p>
+  <h2>Snapshots and clips</h2>
+  <p class="note">Long-press or right-click a snapshot to save it. Each clip has its own Download button. Clips stop on their own after 60 seconds.</p>
   <div class="strip"></div>
 </section>
 <video id="vid" playsinline muted autoplay hidden></video>
@@ -236,7 +244,7 @@ function frame(now){
   ctx.restore();
   if(live&&mesh&&!busy&&video.readyState>=2){busy=true;mesh.send({image:video}).catch(()=>{}).finally(()=>busy=false)}
 }
-function size(w,h){const k=Math.min(1,1280/Math.max(w,h));W=cv.width=ov.width=Math.round(w*k);H=cv.height=ov.height=Math.round(h*k);$('#empty').hidden=true;$('#snap').disabled=false}
+function size(w,h){const k=Math.min(1,1280/Math.max(w,h));W=cv.width=ov.width=Math.round(w*k);H=cv.height=ov.height=Math.round(h*k);$('#empty').hidden=true;$('#snap').disabled=false;$('#rec').disabled=false;stopRec()}
 
 let mesh=null;
 try{
@@ -262,7 +270,32 @@ async function useFile(f){
 $$('.cam').forEach(b=>b.addEventListener('click',startCam));
 $$('.file').forEach(i=>i.addEventListener('change',e=>useFile(e.target.files[0])));
 $('#snap').addEventListener('click',()=>{const im=new Image();im.src=cv.toDataURL('image/jpeg',.92);im.alt='Snapshot: '+LOOKS[look][0];$('#shots').hidden=false;$('.strip').prepend(im)});
-window.__test={useFile,pick};
+// Video recording: capture the composited canvas, so the clip shows exactly what's on screen
+let rec=null,chunks=[],recT0=0,recTimer=0;
+const MIME=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))||'';
+function startRec(){
+  if(!cv.captureStream||!window.MediaRecorder){say('This browser can’t record video. Try a current Chrome, Firefox or Safari.');return}
+  const st=cv.captureStream(30);
+  try{rec=new MediaRecorder(st,MIME?{mimeType:MIME,videoBitsPerSecond:6e6}:{})}catch(e){st.getTracks().forEach(t=>t.stop());say('Recording could not start: '+e.message);return}
+  chunks=[];const lookName=LOOKS[look][0];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=()=>{st.getTracks().forEach(t=>t.stop());const type=(rec&&rec.mimeType)||MIME||'video/webm';rec=null;recUI(false);if(chunks.length)addClip(new Blob(chunks,{type}),lookName,cv.toDataURL('image/jpeg',.8))};
+  rec.start(250);recT0=performance.now();recUI(true);
+}
+function stopRec(){if(rec&&rec.state!=='inactive')rec.stop()}
+function recUI(on){
+  const b=$('#rec'),badge=$('#recbadge');b.setAttribute('aria-pressed',on);b.textContent=on?'Stop':'Record';badge.hidden=!on;clearInterval(recTimer);
+  if(on){const tick=()=>{const sec=Math.floor((performance.now()-recT0)/1000);badge.textContent=`● ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;if(sec>=60)stopRec()};tick();recTimer=setInterval(tick,250)}
+}
+function addClip(blob,lookName,poster){
+  const url=URL.createObjectURL(blob),ext=blob.type.includes('mp4')?'mp4':'webm',stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+  const fig=document.createElement('div');fig.className='clip';
+  const v=document.createElement('video');v.src=url;v.poster=poster;v.preload='metadata';v.controls=true;v.playsInline=true;v.loop=true;v.muted=true;v.setAttribute('aria-label','Clip: '+lookName);
+  const a=document.createElement('a');a.className='btn ghost';a.href=url;a.download=`second-skin-${lookName.toLowerCase().replace(/\s+/g,'-')}-${stamp}.${ext}`;a.textContent='Download';
+  fig.append(v,a);$('#shots').hidden=false;$('.strip').prepend(fig);
+}
+$('#rec').addEventListener('click',()=>rec?stopRec():startRec());
+window.__test={useFile,pick,startRec,stopRec};
 requestAnimationFrame(frame);
 }
 </script>
