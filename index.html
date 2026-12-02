@@ -292,9 +292,12 @@ function addClip(blob,lookName,poster){
   const fig=document.createElement('div');fig.className='clip';
   const v=document.createElement('video');v.src=url;v.poster=poster;v.preload='metadata';v.controls=true;v.playsInline=true;v.loop=true;v.muted=true;v.setAttribute('aria-label','Clip: '+lookName);
   const a=document.createElement('a');a.className='btn ghost';a.href=url;a.download=`second-skin-${lookName.toLowerCase().replace(/\s+/g,'-')}-${stamp}.${ext}`;a.textContent='Download';
+  a.addEventListener('click',e=>{if(!dl)return;e.preventDefault();dl.save({filename:a.download,data:blob}).catch(err=>{if(err&&err.code==='declined')return;say(err&&err.code==='host_unavailable'?'This app can’t save files. Open the page in a browser to download clips.':'The clip couldn’t be saved here.')})});
   fig.append(v,a);$('#shots').hidden=false;$('.strip').prepend(fig);
 }
 $('#rec').addEventListener('click',()=>rec?stopRec():startRec());
+// Inside Claude, downloads go through the host's save capability; everywhere else the plain link works.
+let dl=null;try{window.claude&&window.claude.use&&window.claude.use('downloads').then(d=>{dl=d}).catch(()=>{})}catch(e){}
 window.__test={useFile,pick,startRec,stopRec};
 requestAnimationFrame(frame);
 }
