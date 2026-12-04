@@ -320,7 +320,15 @@ function addClip(blob,lookName,poster,sound){
   const v=document.createElement('video');v.src=url;v.poster=poster;v.preload='metadata';v.controls=true;v.playsInline=true;v.loop=true;v.muted=!sound;v.setAttribute('aria-label','Clip: '+lookName);
   const a=document.createElement('a');a.className='btn ghost';a.href=url;a.download=`second-skin-${lookName.toLowerCase().replace(/\s+/g,'-')}-${stamp}.${ext}`;a.textContent='Download';
   a.addEventListener('click',e=>{if(!dl)return;e.preventDefault();dl.save({filename:a.download,data:blob}).catch(err=>{if(err&&err.code==='declined')return;say(err&&err.code==='host_unavailable'?'This app can’t save files. Open the page in a browser to download clips.':'The clip couldn’t be saved here.')})});
-  fig.append(v,a);$('#shots').hidden=false;$('.strip').prepend(fig);
+  // On phones, offer the system share sheet: on iPhone its "Save Video" puts the clip straight into Photos.
+  const file=new File([blob],a.download,{type:ext==='mp4'?'video/mp4':'video/webm'});
+  const canShareFile=(()=>{try{return !dl&&matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})}catch(e){return false}})();
+  if(canShareFile){
+    const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    const sh=document.createElement('button');sh.className='btn';sh.textContent=ios?'Save to Photos':'Share';
+    sh.addEventListener('click',()=>navigator.share({files:[file]}).catch(err=>{if(err&&err.name!=='AbortError')say('Sharing didn’t work. Use Download instead.')}));
+    const row=document.createElement('div');row.className='btns';row.append(sh,a);fig.append(v,row);
+  }else fig.append(v,a);$('#shots').hidden=false;$('.strip').prepend(fig);
 }
 $('#rec').addEventListener('click',()=>rec?stopRec():startRec());
 // Inside Claude, downloads go through the host's save capability; everywhere else the plain link works.

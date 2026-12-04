@@ -9,7 +9,7 @@ Sci-fi makeup and masks for the face, in the browser. Every look adds something 
 - **Holo veil:** a scanning wireframe that floats over the skin, with a slight colour split.
 - **Prism glam:** iridescent lids, a graphic wing, holographic lips and cheek gems.
 
-Each look has intensity and hue sliders. The capture bar sits on the preview itself, so it stays in view on a phone. **Snapshot** saves a still, and **Record** captures a clip of up to 60 seconds of exactly what's on screen, look and animation included, with sound from your microphone. The mic button next to Record turns sound off. Clips are MP4 where the browser supports it (Safari, recent Chrome) and WebM otherwise.
+Each look has intensity and hue sliders. The capture bar sits on the preview itself, so it stays in view on a phone. **Snapshot** saves a still, and **Record** captures a clip of up to 60 seconds of exactly what's on screen, look and animation included, with sound from your microphone. The mic button next to Record turns sound off. Clips are MP4 where the browser supports it (Safari, recent Chrome) and WebM otherwise. On an iPhone, **Save to Photos** opens the share sheet, where **Save Video** puts the clip in Photos. **Download** saves it to Files → Downloads instead.
 
 ## Privacy
 
