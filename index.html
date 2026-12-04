@@ -26,7 +26,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;max-width:1
 #empty{position:absolute;inset:0;display:grid;place-content:center;gap:14px;text-align:center;color:#ece8f2;padding:24px;background:radial-gradient(ellipse at 50% 40%,#2a2333,#0a090d 70%)}
 #empty[hidden]{display:none}
 #empty p{margin:0;color:#b9b1c4;max-width:34ch}
-#status{position:absolute;left:12px;bottom:12px;right:12px;font-size:14px;color:#ece8f2;background:#0a090dcc;padding:8px 12px;border-radius:10px;width:fit-content}
+#status{position:absolute;left:12px;top:12px;right:12px;max-width:calc(100% - 120px);font-size:14px;color:#ece8f2;background:#0a090dcc;padding:8px 12px;border-radius:10px;width:fit-content}
 #status:empty{display:none}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;display:grid;gap:18px}
 .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -50,11 +50,22 @@ button:focus-visible,.btn:focus-within,input:focus-visible{outline:2px solid #b4
 .strip>*{scroll-snap-align:start;flex:none}
 .clip{display:grid;gap:8px;justify-items:start}
 .btn.rec[aria-pressed=true]{background:#e5484d;border-color:#e5484d;color:#fff}
-#recbadge{position:absolute;top:12px;left:12px;font:600 14px "Inter Tight",sans-serif;color:#fff;background:#e5484dd9;padding:6px 10px;border-radius:999px;font-variant-numeric:tabular-nums}
+#recbadge{position:absolute;top:12px;right:12px;font:600 14px "Inter Tight",sans-serif;color:#fff;background:#e5484dd9;padding:6px 10px;border-radius:999px;font-variant-numeric:tabular-nums}
 #recbadge[hidden]{display:none}
 @media(prefers-reduced-motion:no-preference){#recbadge{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.6}}}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.mirror{aspect-ratio:3/4}}
+/* capture bar: sits on the preview so it is always in view, like a camera app's shutter */
+.capture{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;align-items:center;gap:28px;padding:28px 12px max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#0a090d99)}
+.capture[hidden]{display:none}
+.cbtn{width:48px;height:48px;border-radius:50%;border:1.5px solid #ffffffb3;background:#0a090d66;color:#fff;display:grid;place-items:center;cursor:pointer;padding:0;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.cbtn svg{width:22px;height:22px}
+.cbtn[aria-pressed=false] .on,.cbtn[aria-pressed=true] .off{display:none}
+.cbtn.micbtn[aria-pressed=false]{opacity:.7}
+#rec{width:68px;height:68px;border:4px solid #fff;background:transparent}
+#rec i{display:block;width:50px;height:50px;border-radius:50%;background:#e5484d;transition:all .2s}
+#rec[aria-pressed=true] i{width:26px;height:26px;border-radius:6px}
+.cbtn:focus-visible{outline:2px solid #b48cff;outline-offset:3px}
+@media(max-width:600px){.mirror{aspect-ratio:auto;height:min(68svh,125vw)}}
 </style>
 </head>
 <body>
@@ -73,6 +84,16 @@ button:focus-visible,.btn:focus-within,input:focus-visible{outline:2px solid #b4
       </div>
     </div>
     <div id="recbadge" hidden></div>
+    <div class="capture" hidden>
+      <button class="cbtn micbtn" id="mic" aria-pressed="true" aria-label="Record sound" title="Record sound">
+        <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M4 4l16 16"/></svg>
+      </button>
+      <button class="cbtn" id="rec" aria-pressed="false" aria-label="Record video" title="Record video"><i></i></button>
+      <button class="cbtn" id="snap" aria-label="Take snapshot" title="Take snapshot">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
+      </button>
+    </div>
     <div id="status">Loading the face model…</div>
   </div>
   <aside class="panel">
@@ -83,8 +104,6 @@ button:focus-visible,.btn:focus-within,input:focus-visible{outline:2px solid #b4
     <div class="btns">
       <button class="btn cam">Live camera</button>
       <label class="btn ghost">Upload photo<input type="file" accept="image/*" class="file" hidden></label>
-      <button class="btn ghost" id="snap" disabled>Snapshot</button>
-      <button class="btn ghost rec" id="rec" aria-pressed="false" disabled>Record</button>
     </div>
     <p class="note">Everything runs on this device. No image leaves your browser.</p>
   </aside>
@@ -244,7 +263,7 @@ function frame(now){
   ctx.restore();
   if(live&&mesh&&!busy&&video.readyState>=2){busy=true;mesh.send({image:video}).catch(()=>{}).finally(()=>busy=false)}
 }
-function size(w,h){const k=Math.min(1,1280/Math.max(w,h));W=cv.width=ov.width=Math.round(w*k);H=cv.height=ov.height=Math.round(h*k);$('#empty').hidden=true;$('#snap').disabled=false;$('#rec').disabled=false;stopRec()}
+function size(w,h){const k=Math.min(1,1280/Math.max(w,h));W=cv.width=ov.width=Math.round(w*k);H=cv.height=ov.height=Math.round(h*k);$('#empty').hidden=true;$('.capture').hidden=false;stopRec()}
 
 let mesh=null;
 try{
@@ -271,26 +290,34 @@ $$('.cam').forEach(b=>b.addEventListener('click',startCam));
 $$('.file').forEach(i=>i.addEventListener('change',e=>useFile(e.target.files[0])));
 $('#snap').addEventListener('click',()=>{const im=new Image();im.src=cv.toDataURL('image/jpeg',.92);im.alt='Snapshot: '+LOOKS[look][0];$('#shots').hidden=false;$('.strip').prepend(im)});
 // Video recording: capture the composited canvas, so the clip shows exactly what's on screen
-let rec=null,chunks=[],recT0=0,recTimer=0;
-const MIME=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))||'';
-function startRec(){
+let rec=null,chunks=[],recT0=0,recTimer=0,starting=false,wantSound=true;
+const pickMime=list=>list.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))||'';
+const MIME_AV=pickMime(['video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']);
+const MIME_V=pickMime(['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm']);
+$('#mic').addEventListener('click',e=>{if(rec)return;wantSound=!wantSound;e.currentTarget.setAttribute('aria-pressed',wantSound);e.currentTarget.setAttribute('aria-label',wantSound?'Record sound':'Record without sound')});
+async function startRec(){
+  if(starting||rec)return;
   if(!cv.captureStream||!window.MediaRecorder){say('This browser can’t record video. Try a current Chrome, Firefox or Safari.');return}
-  const st=cv.captureStream(30);
-  try{rec=new MediaRecorder(st,MIME?{mimeType:MIME,videoBitsPerSecond:6e6}:{})}catch(e){st.getTracks().forEach(t=>t.stop());say('Recording could not start: '+e.message);return}
+  starting=true;
+  let mic=null;
+  if(wantSound){try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){say('The microphone is off or blocked here, so this clip has no sound.')}}
+  const st=cv.captureStream(30);if(mic)mic.getAudioTracks().forEach(t=>st.addTrack(t));
+  const mime=mic?MIME_AV:MIME_V,stopAll=()=>{st.getTracks().forEach(t=>t.stop());mic&&mic.getTracks().forEach(t=>t.stop())};
+  try{rec=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:6e6,audioBitsPerSecond:128e3}:{})}catch(e){stopAll();rec=null;starting=false;say('Recording could not start: '+e.message);return}
   chunks=[];const lookName=LOOKS[look][0];
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  rec.onstop=()=>{st.getTracks().forEach(t=>t.stop());const type=(rec&&rec.mimeType)||MIME||'video/webm';rec=null;recUI(false);if(chunks.length)addClip(new Blob(chunks,{type}),lookName,cv.toDataURL('image/jpeg',.8))};
-  rec.start(250);recT0=performance.now();recUI(true);
+  rec.onstop=()=>{stopAll();const type=(rec&&rec.mimeType)||mime||'video/webm';rec=null;recUI(false);if(chunks.length)addClip(new Blob(chunks,{type}),lookName,cv.toDataURL('image/jpeg',.8),!!mic)};
+  rec.start(250);recT0=performance.now();starting=false;recUI(true);
 }
 function stopRec(){if(rec&&rec.state!=='inactive')rec.stop()}
 function recUI(on){
-  const b=$('#rec'),badge=$('#recbadge');b.setAttribute('aria-pressed',on);b.textContent=on?'Stop':'Record';badge.hidden=!on;clearInterval(recTimer);
+  const b=$('#rec'),badge=$('#recbadge');b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'Stop recording':'Record video');badge.hidden=!on;$('#mic').disabled=on;clearInterval(recTimer);
   if(on){const tick=()=>{const sec=Math.floor((performance.now()-recT0)/1000);badge.textContent=`● ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;if(sec>=60)stopRec()};tick();recTimer=setInterval(tick,250)}
 }
-function addClip(blob,lookName,poster){
+function addClip(blob,lookName,poster,sound){
   const url=URL.createObjectURL(blob),ext=blob.type.includes('mp4')?'mp4':'webm',stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
   const fig=document.createElement('div');fig.className='clip';
-  const v=document.createElement('video');v.src=url;v.poster=poster;v.preload='metadata';v.controls=true;v.playsInline=true;v.loop=true;v.muted=true;v.setAttribute('aria-label','Clip: '+lookName);
+  const v=document.createElement('video');v.src=url;v.poster=poster;v.preload='metadata';v.controls=true;v.playsInline=true;v.loop=true;v.muted=!sound;v.setAttribute('aria-label','Clip: '+lookName);
   const a=document.createElement('a');a.className='btn ghost';a.href=url;a.download=`second-skin-${lookName.toLowerCase().replace(/\s+/g,'-')}-${stamp}.${ext}`;a.textContent='Download';
   a.addEventListener('click',e=>{if(!dl)return;e.preventDefault();dl.save({filename:a.download,data:blob}).catch(err=>{if(err&&err.code==='declined')return;say(err&&err.code==='host_unavailable'?'This app can’t save files. Open the page in a browser to download clips.':'The clip couldn’t be saved here.')})});
   fig.append(v,a);$('#shots').hidden=false;$('.strip').prepend(fig);
